@@ -1,0 +1,17 @@
+library(tidyverse); library(corrplot)
+expr <- read.delim("expression.tsv")
+tf <- read.delim("PHB2_gene_scores.tsv", header=FALSE, col.names=c("Gene","PHB2"))
+k27ac <- read.delim("H3K27ac_scores.tsv", header=FALSE, col.names=c("Gene","H3K27ac"))
+k4me3 <- read.delim("H3K4me3_scores.tsv", header=FALSE, col.names=c("Gene","H3K4me3"))
+k27me3 <- read.delim("H3K27me3_scores.tsv", header=FALSE, col.names=c("Gene","H3K27me3"))
+data <- expr %>% left_join(tf, by="Gene") %>% left_join(k27ac, by="Gene") %>% left_join(k4me3, by="Gene") %>% left_join(k27me3, by="Gene") %>% mutate(across(c(PHB2, H3K27ac, H3K4me3, H3K27me3), ~replace_na(., 0)))
+data$logExpr <- log2(data$TPM + 1)
+for (m in c("PHB2", "H3K27ac", "H3K4me3", "H3K27me3")) {
+  p <- ggplot(data, aes(.data[[m]], logExpr)) + geom_point(alpha=0.4) + geom_smooth(method="lm") + theme_bw() + labs(title=paste(m, "vs Gene Expression"), x=paste(m, "Promoter Score"), y="log2(TPM + 1)")
+  ggsave(paste0(m, "_vs_expression.png"), p, width=6, height=5)
+  cat("\n=== SPEARMAN:", m, "===\n"); print(cor.test(data[[m]], data$logExpr, method="spearman"))
+}
+cm <- cor(data %>% select(logExpr, PHB2, H3K27ac, H3K4me3, H3K27me3), method="spearman")
+png("Correlation_heatmap.png", width=700, height=700); corrplot(cm, method="color", addCoef.col="black", tl.col="black"); dev.off()
+cat("\n=== MULTIPLE REGRESSION ===\n"); print(summary(lm(logExpr ~ PHB2 + H3K27ac + H3K4me3 + H3K27me3, data=data)))
+write.table(data, "Integrated_table.tsv", sep="\t", quote=FALSE, row.names=FALSE)
